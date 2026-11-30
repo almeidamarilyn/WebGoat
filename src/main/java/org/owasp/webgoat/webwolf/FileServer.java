@@ -83,16 +83,28 @@ public class FileServer {
           new ModelMap().addAttribute("uploadSuccess", NOTHING_TO_UPLOAD));
     }
 
+    var originalFilename = StringUtils.cleanPath(multipartFile.getOriginalFilename());
+    if (!StringUtils.hasText(originalFilename)
+        || originalFilename.contains("..")
+        || originalFilename.contains("/")
+        || originalFilename.contains("\\")) {
+      throw new IllegalArgumentException("Invalid filename");
+    }
+
     var destinationDir = new File(fileLocation, username);
     destinationDir.mkdirs();
     // DO NOT use multipartFile.transferTo(), see
     // https://stackoverflow.com/questions/60336929/java-nio-file-nosuchfileexception-when-file-transferto-is-called
     try (InputStream is = multipartFile.getInputStream()) {
-      var destinationFile = destinationDir.toPath().resolve(multipartFile.getOriginalFilename());
+      var destinationDirPath = destinationDir.toPath().toAbsolutePath().normalize();
+      var destinationFile = destinationDirPath.resolve(originalFilename).normalize();
+      if (!destinationFile.startsWith(destinationDirPath)) {
+        throw new IllegalArgumentException("Invalid filename");
+      }
       Files.deleteIfExists(destinationFile);
       Files.copy(is, destinationFile);
     }
-    log.debug("File saved to {}", new File(destinationDir, multipartFile.getOriginalFilename()));
+    log.debug("File saved to {}", new File(destinationDir, originalFilename));
 
     return new ModelAndView(
         new RedirectView("files", true),
